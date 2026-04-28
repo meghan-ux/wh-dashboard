@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Civil Permit Duration Heat Map</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'DM Sans', sans-serif; background: #0f1117; color: #e8e6f0; min-height: 100vh; }
+
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+  .shell { display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; padding: 20px; gap: 16px; max-width: 1100px; margin: 0 auto; }
+
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .header-left h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.3px; color: #f0eef8; }
+  .header-left p { font-size: 12px; color: #6b6880; margin-top: 3px; }
+  .badge { font-size: 11px; font-weight: 500; background: #1e1d2e; border: 1px solid #2d2b40; color: #9b98b8; padding: 4px 10px; border-radius: 20px; white-space: nowrap; margin-top: 4px; display: inline-block; }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi { background: #16151f; border: 1px solid #222032; border-radius: 10px; padding: 12px 14px; }
+  .kpi-label { font-size: 10px; font-weight: 500; color: #5a5870; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+  .kpi-value { font-size: 22px; font-weight: 600; color: #f0eef8; font-family: 'DM Mono', monospace; }
+  .kpi-sub { font-size: 11px; color: #5a5870; margin-top: 2px; }
+  .kpi-value.red { color: #e05a5a; }
+  .kpi-value.green { color: #4ecfa0; }
+
+  .map-section { position: relative; background: #16151f; border: 1px solid #222032; border-radius: 12px; overflow: hidden; }
+  #map { width: 100%; }
+
+  .legend { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #1e1d2e; }
+  .legend-label { font-size: 11px; color: #5a5870; }
+  .legend-bar { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(to right, #4ecfa0, #f5c842, #e05a5a); }
+
+  .project-list { background: #16151f; border: 1px solid #222032; border-radius: 12px; overflow: hidden; }
+  .project-list-header { padding: 12px 16px; border-bottom: 1px solid #1e1d2e; display: flex; align-items: center; justify-content: space-between; }
+  .project-list-header h2 { font-size: 13px; font-weight: 500; color: #9b98b8; }
+  .project-list-header span { font-size: 11px; color: #5a5870; }
+  .project-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .project-table th { padding: 8px 16px; text-align: left; font-size: 10px; font-weight: 500; color: #5a5870; text-transform: uppercase; letter-spacing: 0.6px; border-bottom: 1px solid #1e1d2e; }
+  .project-table td { padding: 8px 16px; border-bottom: 1px solid #1a1928; color: #c8c6d8; }
+  .project-table tr:last-child td { border-bottom: none; }
+  .project-table tr:hover td { background: #1e1d2e; }
+  .status-badge { font-size: 10px; font-weight: 500; padding: 2px 8px; border-radius: 10px; display: inline-block; }
+  .status-active { background: #1a2e3a; color: #4ecfa0; }
+  .status-complete { background: #2a2040; color: #9b98b8; }
+  .status-hold { background: #2e2020; color: #e05a5a; }
+  .days-pill { font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 6px; display: inline-block; }
+
+  .tooltip { position: absolute; background: #0f1117; border: 1px solid #2d2b40; border-radius: 8px; padding: 10px 14px; font-size: 12px; pointer-events: none; display: none; z-index: 100; min-width: 160px; }
+  .tooltip-state { font-size: 13px; font-weight: 600; color: #f0eef8; margin-bottom: 4px; }
+  .tooltip-avg { font-size: 20px; font-weight: 600; font-family: 'DM Mono', monospace; margin-bottom: 2px; }
+  .tooltip-count { font-size: 11px; color: #5a5870; }
+
+  footer { text-align: center; font-size: 10px; color: #3a3850; padding-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header>
+    <div class="header-left">
+      <h1>Civil Permit Duration by State</h1>
+      <p>Average days from civil submission to approval</p>
+      <span class="badge">Scope: Projects with Full Civil Submission after June 1, 2025 &nbsp;·&nbsp; 34 projects</span>
+    </div>
+  </header>
+
+  <div style="display:flex;flex-direction:column;gap:12px;">
+    <div class="kpi-row" id="kpi-row"></div>
+
+    <div class="map-section">
+      <div id="map"></div>
+      <div class="legend">
+        <span class="legend-label">Faster</span>
+        <div class="legend-bar"></div>
+        <span class="legend-label">Slower</span>
+        <span style="font-size:11px;color:#3a3850;margin-left:8px;">Gray = no data</span>
+      </div>
+      <div class="tooltip" id="tooltip">
+        <div class="tooltip-state" id="tip-state"></div>
+        <div class="tooltip-avg" id="tip-avg"></div>
+        <div class="tooltip-count" id="tip-count"></div>
+      </div>
+    </div>
+
+    <div class="project-list">
+      <div class="project-list-header">
+        <h2 id="list-title">All projects — click a state to filter</h2>
+        <span id="list-count">34 projects</span>
+      </div>
+      <table class="project-table">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>State</th>
+            <th>Status</th>
+            <th>Civil Permit Days</th>
+          </tr>
+        </thead>
+        <tbody id="project-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>Waffle House RE Civil Production &nbsp;·&nbsp; Data as of April 28, 2026 &nbsp;·&nbsp; Permitting Projects Beginning June 2025</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+const projects = [
+  {name:'24-208 - Smiths Station, AL', state:'AL', status:'Active', days:237},
+  {name:'24-251 - Delaware, OH', state:'OH', status:'On Hold', days:221},
+  {name:'24-343 - Pleasant View, TN', state:'TN', status:'Complete', days:21},
+  {name:'24-388 - Dade City, FL', state:'FL', status:'Complete', days:183},
+  {name:'24-400 - Kernersville, NC', state:'NC', status:'Active', days:209},
+  {name:'24-471 - Dunnellon, FL', state:'FL', status:'Active', days:252},
+  {name:'24-480 - El Reno, OK', state:'OK', status:'Complete', days:88},
+  {name:'25-103 - Edmond, OK', state:'OK', status:'Complete', days:70},
+  {name:'25-114 - Liberty Hill, TX', state:'TX', status:'Active', days:71},
+  {name:'25-117 - Melissa, TX', state:'TX', status:'Complete', days:239},
+  {name:'25-120 - Columbus, GA', state:'GA', status:'Complete', days:214},
+  {name:'25-127 - New Caney, TX', state:'TX', status:'Complete', days:7},
+  {name:'25-139 - Blackshear, GA', state:'GA', status:'Complete', days:7},
+  {name:'25-158 - Hillsboro, TX', state:'TX', status:'Complete', days:125},
+  {name:'25-162 - Jacksonville, FL', state:'FL', status:'Active', days:85},
+  {name:'25-163 - Elberton, GA', state:'GA', status:'Active', days:64},
+  {name:'25-183 - Moulton, AL', state:'AL', status:'On Hold', days:138},
+  {name:'25-199 - Prairieville, LA', state:'LA', status:'Complete', days:42},
+  {name:'25-202 - Murray, KY', state:'KY', status:'Complete', days:122},
+  {name:'25-208 - Circleville, OH', state:'OH', status:'Complete', days:117},
+  {name:'25-209 - Yorktown, VA', state:'VA', status:'Active', days:138},
+  {name:'25-210 - Columbus, OH', state:'OH', status:'Active', days:153},
+  {name:'25-231 - Chatsworth, GA', state:'GA', status:'Complete', days:83},
+  {name:'25-237 - Olive Branch, MS', state:'MS', status:'Active', days:256},
+  {name:'25-247 - Emporia, VA', state:'VA', status:'Active', days:124},
+  {name:'25-253 - Owens Cross Roads, AL', state:'AL', status:'Active', days:77},
+  {name:'25-262 - Indianapolis, IN', state:'IN', status:'Active', days:157},
+  {name:'25-263 - Denham Springs, LA', state:'LA', status:'Active', days:140},
+  {name:'25-264 - Scott, LA', state:'LA', status:'Complete', days:38},
+  {name:'25-298 - Lecanto, FL', state:'FL', status:'Complete', days:136},
+  {name:'25-332 - Scottsboro, AL', state:'AL', status:'Active', days:69},
+  {name:'25-338 - Senatobia, MS', state:'MS', status:'Active', days:63},
+  {name:'25-388 - Splendora, TX', state:'TX', status:'Active', days:69},
+  {name:'26-101 - Kansas City, MO', state:'MO', status:'Active', days:40}
+];
+
+const stateFullNames = {AL:'Alabama',AR:'Arkansas',AZ:'Arizona',FL:'Florida',GA:'Georgia',IN:'Indiana',KY:'Kentucky',LA:'Louisiana',MO:'Missouri',MS:'Mississippi',NC:'North Carolina',OH:'Ohio',OK:'Oklahoma',SC:'South Carolina',TN:'Tennessee',TX:'Texas',VA:'Virginia'};
+
+const byState = {};
+projects.forEach(p => {
+  if (!byState[p.state]) byState[p.state] = [];
+  byState[p.state].push(p.days);
+});
+const stateAvg = {};
+Object.entries(byState).forEach(([st, vals]) => {
+  stateAvg[st] = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+});
+const nameToAvg = {};
+Object.entries(stateAvg).forEach(([abbr, avg]) => {
+  if (stateFullNames[abbr]) nameToAvg[stateFullNames[abbr]] = {avg, abbr, count: byState[abbr].length};
+});
+
+const allAvgs = Object.values(stateAvg);
+const minVal = Math.min(...allAvgs);
+const maxVal = Math.max(...allAvgs);
+const overallAvg = Math.round(projects.reduce((a,b)=>a+b.days,0)/projects.length);
+const sorted = Object.entries(stateAvg).sort((a,b)=>a[1]-b[1]);
+
+const colorScale = d3.scaleSequential([minVal, maxVal], d3.interpolateRgbBasis(['#4ecfa0','#f5c842','#e05a5a']));
+
+function getDaysColor(days) {
+  if (days <= 90) return '#1a3a2a';
+  if (days <= 150) return '#2a3a1a';
+  if (days <= 200) return '#3a3010';
+  return '#3a1a1a';
+}
+
+const kpiRow = document.getElementById('kpi-row');
+kpiRow.innerHTML = `
+  <div class="kpi"><div class="kpi-label">Fastest state</div><div class="kpi-value green">${stateFullNames[sorted[0][0]]}</div><div class="kpi-sub">${sorted[0][1]} days avg</div></div>
+  <div class="kpi"><div class="kpi-label">Slowest state</div><div class="kpi-value red">${stateFullNames[sorted[sorted.length-1][0]]}</div><div class="kpi-sub">${sorted[sorted.length-1][1]} days avg</div></div>
+  <div class="kpi"><div class="kpi-label">Overall avg</div><div class="kpi-value">${overallAvg}</div><div class="kpi-sub">days across all states</div></div>
+  <div class="kpi"><div class="kpi-label">States tracked</div><div class="kpi-value">${Object.keys(stateAvg).length}</div><div class="kpi-sub">with permit data</div></div>
+`;
+
+let selectedState = null;
+
+function renderTable(stateAbbr) {
+  const filtered = stateAbbr ? projects.filter(p => p.state === stateAbbr) : projects;
+  const tbody = document.getElementById('project-tbody');
+  const title = document.getElementById('list-title');
+  const count = document.getElementById('list-count');
+  title.textContent = stateAbbr ? `${stateFullNames[stateAbbr] || stateAbbr} projects — click map to clear` : 'All projects — click a state to filter';
+  count.textContent = filtered.length + ' project' + (filtered.length !== 1 ? 's' : '');
+  tbody.innerHTML = filtered.sort((a,b)=>b.days-a.days).map(p => {
+    const sc = p.days > 180 ? '#e05a5a' : p.days > 90 ? '#f5c842' : '#4ecfa0';
+    const bg = p.days > 180 ? '#2e1a1a' : p.days > 90 ? '#2e2a10' : '#1a2e20';
+    const sc2 = p.status === 'Active' ? 'status-active' : p.status === 'Complete' ? 'status-complete' : 'status-hold';
+    return `<tr>
+      <td>${p.name}</td>
+      <td>${p.state}</td>
+      <td><span class="status-badge ${sc2}">${p.status}</span></td>
+      <td><span class="days-pill" style="background:${bg};color:${sc}">${p.days} days</span></td>
+    </tr>`;
+  }).join('');
+}
+
+renderTable(null);
+
+const tip = document.getElementById('tooltip');
+const mapDiv = document.getElementById('map');
+
+d3.json('https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json').then(us => {
+  const svg = d3.select('#map').append('svg')
+    .attr('viewBox','0 0 960 540')
+    .attr('width','100%')
+    .style('display','block');
+
+  const path = d3.geoPath(d3.geoAlbersUsa().scale(1200).translate([480,270]));
+
+  svg.selectAll('path')
+    .data(topojson.feature(us, us.objects.states).features)
+    .join('path')
+    .attr('d', path)
+    .attr('stroke', '#1e1d2e')
+    .attr('stroke-width', 0.8)
+    .attr('fill', d => {
+      const info = nameToAvg[d.properties.name];
+      return info ? colorScale(info.avg) : '#1e1d2e';
+    })
+    .style('cursor', d => nameToAvg[d.properties.name] ? 'pointer' : 'default')
+    .on('mousemove', function(event, d) {
+      const info = nameToAvg[d.properties.name];
+      if (!info) return;
+      const rect = mapDiv.getBoundingClientRect();
+      tip.style.display = 'block';
+      tip.style.left = Math.min(event.clientX - rect.left + 12, rect.width - 180) + 'px';
+      tip.style.top = Math.max(event.clientY - rect.top - 80, 8) + 'px';
+      document.getElementById('tip-state').textContent = d.properties.name;
+      document.getElementById('tip-avg').style.color = colorScale(info.avg);
+      document.getElementById('tip-avg').textContent = info.avg + ' days avg';
+      document.getElementById('tip-count').textContent = info.count + ' project' + (info.count !== 1 ? 's' : '');
+    })
+    .on('mouseleave', () => tip.style.display = 'none')
+    .on('click', function(event, d) {
+      const info = nameToAvg[d.properties.name];
+      if (!info) return;
+      if (selectedState === info.abbr) {
+        selectedState = null;
+        svg.selectAll('path').attr('opacity', 1);
+        renderTable(null);
+      } else {
+        selectedState = info.abbr;
+        svg.selectAll('path').attr('opacity', dd => nameToAvg[dd.properties.name]?.abbr === info.abbr ? 1 : 0.35);
+        renderTable(info.abbr);
+      }
+    });
+});
+</script>
+</body>
+</html>
